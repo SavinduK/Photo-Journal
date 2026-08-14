@@ -47,7 +47,7 @@ export default function EntryDetail() {
     text: isDark ? "#FFFFFF" : "#1A1A1A",
     subText: isDark ? "#8E8E93" : "#71717A",
     inputBg: isDark ? "#2C2C2E" : "#F4F4F5",
-    accent: "#10B981", // Green accent matching save button
+    accent: "#5E5CE6", 
     danger: "#EF4444",
     border: isDark ? "#3A3A3C" : "#E4E4E7",
   };

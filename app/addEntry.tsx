@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import {
   Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -112,73 +114,78 @@ export default function AddEntry() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: themeColors.bg }]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={24} color={themeColors.text} />
-        </TouchableOpacity>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.keyboardAvoidingView}
+      >
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()}>
+            <Ionicons name="chevron-back" size={24} color={themeColors.text} />
+          </TouchableOpacity>
 
-        <TouchableOpacity onPress={() => setShowDatePicker(true)}>
-          <Text style={[styles.headerDate, { color: themeColors.text }]}>
-            {formatDateLabel(date)}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity onPress={submit}>
-          <Text style={[styles.doneButtonText, { color: themeColors.accent }]}>Done</Text>
-        </TouchableOpacity>
-      </View>
-
-      <KeyboardAwareScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Photo Gallery Grid */}
-        <View style={styles.galleryContainer}>
-          {imageUris.map((uri, index) => (
-            <View
-              key={index}
-              style={[
-                styles.imageWrapper,
-                imageUris.length === 1 ? styles.fullWidthImage : styles.gridImage,
-              ]}
-            >
-              <Image source={{ uri }} style={styles.image} resizeMode="cover" />
-              <TouchableOpacity style={styles.removeBtn} onPress={() => removeImage(index)}>
-                <Ionicons name="close" size={14} color="#555" />
-              </TouchableOpacity>
-            </View>
-          ))}
-
-          <TouchableOpacity
-            style={[
-              styles.addImageTile,
-              imageUris.length === 0 ? styles.fullWidthImage : styles.gridImage,
-              { backgroundColor: themeColors.cardBg },
-            ]}
-            onPress={pickImages}
-          >
-            <Ionicons name="camera-outline" size={28} color={themeColors.secondaryText} />
-            <Text style={{ color: themeColors.secondaryText, marginTop: 4, fontSize: 12 }}>
-              Add Photos
+          <TouchableOpacity onPress={() => setShowDatePicker(true)}>
+            <Text style={[styles.headerDate, { color: themeColors.text }]}>
+              {formatDateLabel(date)}
             </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={submit}>
+            <Text style={[styles.doneButtonText, { color: themeColors.accent }]}>Done</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Inputs */}
-        <TextInput
-          placeholder="Title (Optional)"
-          placeholderTextColor={themeColors.placeholder}
-          value={title}
-          onChangeText={setTitle}
-          style={[styles.titleInput, { color: themeColors.text }]}
-        />
+        <KeyboardAwareScrollView contentContainerStyle={styles.scrollContent}>
+          {/* Photo Gallery Grid */}
+          <View style={styles.galleryContainer}>
+            {imageUris.map((uri, index) => (
+              <View
+                key={index}
+                style={[
+                  styles.imageWrapper,
+                  imageUris.length === 1 ? styles.fullWidthImage : styles.gridImage,
+                ]}
+              >
+                <Image source={{ uri }} style={styles.image} resizeMode="cover" />
+                <TouchableOpacity style={styles.removeBtn} onPress={() => removeImage(index)}>
+                  <Ionicons name="close" size={14} color="#555" />
+                </TouchableOpacity>
+              </View>
+            ))}
 
-        <TextInput
-          multiline
-          placeholder="Write about your day..."
-          placeholderTextColor={themeColors.placeholder}
-          value={text}
-          onChangeText={setText}
-          style={[styles.noteInput, { color: themeColors.text }]}
-        />
-      </KeyboardAwareScrollView>
+            <TouchableOpacity
+              style={[
+                styles.addImageTile,
+                imageUris.length === 0 ? styles.fullWidthImage : styles.gridImage,
+                { backgroundColor: themeColors.cardBg },
+              ]}
+              onPress={pickImages}
+            >
+              <Ionicons name="camera-outline" size={28} color={themeColors.secondaryText} />
+              <Text style={{ color: themeColors.secondaryText, marginTop: 4, fontSize: 12 }}>
+                Add Photos
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Inputs */}
+          <TextInput
+            placeholder="Title (Optional)"
+            placeholderTextColor={themeColors.placeholder}
+            value={title}
+            onChangeText={setTitle}
+            style={[styles.titleInput, { color: themeColors.text }]}
+          />
+
+          <TextInput
+            multiline
+            placeholder="Write about your day..."
+            placeholderTextColor={themeColors.placeholder}
+            value={text}
+            onChangeText={setText}
+            style={[styles.noteInput, { color: themeColors.text }]}
+          />
+        </KeyboardAwareScrollView>
+      </KeyboardAvoidingView>
 
       {/* Date Picker Modal */}
       {showDatePicker && (
@@ -208,6 +215,7 @@ export default function AddEntry() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  keyboardAvoidingView: { flex: 1 },
   header: {
     flexDirection: "row",
     alignItems: "center",

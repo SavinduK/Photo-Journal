@@ -17,30 +17,6 @@ import { useRouter } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import { Ionicons } from "@expo/vector-icons";
 
-const copyDirRecursive = async (src: Directory, dest: Directory) => {
-  if (!src.exists) return;
-  
-  // Create destination folder if it doesn't exist
-  if (!dest.exists) await dest.create({ intermediates: true });
-
-  for (const item of src.list()) {
-    if (item instanceof Directory) {
-      const subDest = new Directory(dest.uri, item.name);
-      await copyDirRecursive(item, subDest);
-    } else if (item instanceof File) {
-      const newFile = new File(dest.uri, item.name);
-      
-      // 💡 FIX: Delete the existing file if it already exists
-      if (newFile.exists) {
-        await newFile.delete();
-      }
-
-      const data = await item.bytes();
-      await newFile.write(data);
-    }
-  }
-};
-
 /* Dynamic Scalable Image Grid Component */
 const ImageGrid = ({ images }: { images: string[] }) => {
   if (!images || images.length === 0) return null;
@@ -250,37 +226,43 @@ export default function Index() {
     }, [])
   );
 
-  /* Backup Data Handler */
   const handleBackupData = async () => {
     try {
       const diaryDir = new Directory(Paths.document, "App");
-      const notesDir = new Directory(Paths.document, "Ideas");
-
-      if (!diaryDir.exists && !notesDir.exists) {
+      if (!diaryDir.exists) {
         Alert.alert("Notice", "No data found to backup.");
         return;
       }
-
       const backupDir = await Directory.pickDirectoryAsync();
       if (!backupDir) return;
-
-      // Clean old backup directory contents
       for (const item of backupDir.list()) {
         await item.delete();
       }
-
-      // Backup Journal (App directory)
       if (diaryDir.exists) {
-        const diaryBackupDir = new Directory(backupDir.uri, "Journal");
-        await copyDirRecursive(diaryDir, diaryBackupDir);
+        for(const dir of diaryDir.list()){
+          if(dir instanceof Directory){
+           const copyDir =  backupDir.createDirectory(dir.name);
+            for(const item of dir.list()){
+              console.log(item.name)
+               if (item instanceof File) {
+                  const newFile = copyDir.createFile(item.name,'application/json');
+                  const data = await item.bytes(); 
+                  await newFile.write(data);
+                  console.log(newFile.info());
+                }
+               if (item instanceof Directory){
+                const imgDir =  copyDir.createDirectory("imgs");
+                for(const img of item.list()){
+                  if (img instanceof File){
+                    console.log(img.name)
+                    const newFile = imgDir.createFile(img.name,'image/jpeg');
+                    const data = await img.bytes(); 
+                    await newFile.write(data);
+                    console.log(newFile.info());
+                }}
+               }}       
+          }}
       }
-
-      // Backup Notes (Ideas directory)
-      if (notesDir.exists) {
-        const notesBackupDir = new Directory(backupDir.uri, "Notes");
-        await copyDirRecursive(notesDir, notesBackupDir);
-      }
-
       Alert.alert("Success", "Backup completed successfully!");
     } catch (err) {
       console.error("Backup error:", err);
@@ -288,30 +270,66 @@ export default function Index() {
     }
   };
 
-  /* Restore Data Handler */
-  const restoreData = async () => {
-    try {
-      const backupDir = await Directory.pickDirectoryAsync();
-      if (!backupDir) return;
+const restoreData = async () => {
+  try {
+    const backupDir = await Directory.pickDirectoryAsync();
+    if (!backupDir) return;
 
-      const diaryDir = new Directory(Paths.document, "App");
-      const notesDir = new Directory(Paths.document, "Ideas");
+    const diaryDir = new Directory(Paths.document, "App");
 
-      for (const dir of backupDir.list()) {
-        if (dir instanceof Directory && dir.name === "Journal") {
-          await copyDirRecursive(dir, diaryDir);
-        } else if (dir instanceof Directory && dir.name === "Notes") {
-          await copyDirRecursive(dir, notesDir);
-        }
+    // 1. Clear or recreate the base App directory
+    if (diaryDir.exists) {
+      for (const item of diaryDir.list()) {
+        await item.delete();
       }
-
-      await loadEntries();
-      Alert.alert("Success", "Data restored successfully!");
-    } catch (err) {
-      console.error("Restore error:", err);
-      Alert.alert("Error", "Failed to restore data.");
+    } else {
+      diaryDir.create();
     }
-  };
+
+    // 2. Iterate through selected backup items
+    for (const subDir of backupDir.list()) {
+      if (subDir instanceof Directory) {
+        // Explicitly instantiate target directory within diaryDir
+        const targetDir = new Directory(diaryDir, subDir.name);
+        if (!targetDir.exists) targetDir.create();
+
+        for (const item of subDir.list()) {
+          // Process JSON/Data Files
+          if (item instanceof File) {
+            const newFile = new File(targetDir, item.name);
+            newFile.create(); // Ensure file exists before writing
+
+            const data = await item.bytes();
+            await newFile.write(data);
+            console.log("Restored file path:", newFile.uri);
+          } 
+          
+          // Process Subdirectories (e.g. "imgs")
+          else if (item instanceof Directory) {
+            const restoredImgDir = new Directory(targetDir, item.name);
+            if (!restoredImgDir.exists) restoredImgDir.create();
+
+            for (const img of item.list()) {
+              if (img instanceof File) {
+                const newImg = new File(restoredImgDir, img.name);
+                newImg.create();
+
+                const data = await img.bytes();
+                await newImg.write(data);
+                console.log("Restored image path:", newImg.uri);
+              }
+            }}
+        }
+      }}
+
+    console.log("App folder contents:", diaryDir.list());
+    await loadEntries();
+    Alert.alert("Success", "Data restored successfully!");
+  } catch (err) {
+    console.error("Restore error:", err);
+    Alert.alert("Error", "Failed to restore data.");
+  }
+};
 
   const deleteEntry = async (folder: Directory) => {
     try {
