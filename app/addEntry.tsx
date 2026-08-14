@@ -1,238 +1,239 @@
-import { FontAwesome5, Ionicons } from "@expo/vector-icons";
-import { File, Paths } from 'expo-file-system';
-import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import {
+  Image,
+  Modal,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  useColorScheme,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
+import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import { Directory, File, Paths } from "expo-file-system";
+import { useRouter } from "expo-router";
+import DateTimePicker from "@react-native-community/datetimepicker";
 
-export default function Index() {
+export default function AddEntry() {
   const router = useRouter();
-  const [text,setText] = useState('');
-  const [image,setImage] = useState('');
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === "dark";
+
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
+  const [imageUris, setImageUris] = useState<string[]>([]);
   const [date, setDate] = useState(new Date());
-  const [showPicker, setShowPicker] = useState(false);
-  const rootDir = Paths.document.uri+"App/";
-  
-  const insertImage = async()=>{
-      if(image == ''){
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.7,
-        base64:true,
-      });
-      if (!result.canceled && result.assets?.length > 0) {
-        const {base64,type} = result.assets[0];
-        const uri = `data:image/jpeg;base64,${base64}`;
-        setImage(uri);
-      } else {
-        Alert.alert("No image selected");
-      }}
-  }
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
-  const onDateChange = (event: any, selectedDate?: Date) => {
-  // Hide picker for Android immediately
-  setShowPicker(false); 
-  if (selectedDate) {
-    setDate(selectedDate);
-  }};
+  const themeColors = {
+    bg: isDark ? "#000000" : "#FFFFFF",
+    text: isDark ? "#FFFFFF" : "#000000",
+    secondaryText: isDark ? "#A0A0A0" : "#666666",
+    cardBg: isDark ? "#1C1C1E" : "#F2F2F7",
+    accent: "#5E5CE6",
+    placeholder: isDark ? "#636366" : "#8E8E93",
+  };
 
- //submit function to use the selected 'date' state
-  const submit = () => {
-  if (image === '' && text === '') return;
-  // Format the date for the JSON storage
-  const formattedDate = date.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric'
-  });
-  const entryId = date.getTime().toString(); // Use timestamp as filename to avoid collisions
-  const data = { "text": text, "image": image, "date": formattedDate ,"id":date.getTime()};
+  const pickImages = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.8,
+      allowsMultipleSelection: true,
+    });
 
-  const jsonFile = new File(rootDir + entryId + '.json');
-  jsonFile.create();
-  jsonFile.write(JSON.stringify(data));
-  router.push('/');
-}
+    if (!result.canceled && result.assets) {
+      const selectedUris = result.assets.map((asset) => asset.uri);
+      setImageUris((prev) => [...prev, ...selectedUris]);
+    }
+  };
+
+  const removeImage = (index: number) => {
+    setImageUris((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const submit = async () => {
+    if (imageUris.length === 0 && text.trim() === "" && title.trim() === "") return;
+
+    try {
+      // 1. Create unique timestamp string format: YYYY-MM-DD_HH-mm-ss
+      const now = new Date();
+      const timestampString = now.toISOString().replace(/[:.]/g, "-");
+      
+      const appDir = new Directory(Paths.document, "App");
+      if (!appDir.exists) await appDir.create({ intermediates: true });
+
+      // Create entry directory: App/2026-08-14_07-30-00/
+      const entryDir = new Directory(appDir, timestampString);
+      await entryDir.create({ intermediates: true });
+
+      // Create images directory: App/2026-08-14_07-30-00/imgs/
+      const imgsDir = new Directory(entryDir, "imgs");
+      await imgsDir.create({ intermediates: true });
+
+      // 2. Save image files into imgs/
+      const savedImageFilenames: string[] = [];
+      for (let i = 0; i < imageUris.length; i++) {
+        const sourceFile = new File(imageUris[i]);
+        const filename = `img_${i}_${Date.now()}.jpg`;
+        const destFile = new File(imgsDir, filename);
+
+        await sourceFile.copy(destFile);
+        savedImageFilenames.push(filename);
+      }
+
+      // 3. Save JSON metadata into App/2026-08-14_07-30-00/data.json
+      const jsonData = {
+        id: Date.now(),
+        title,
+        text,
+        date: date.toISOString(),
+        images: savedImageFilenames, // Stores relative image filenames
+      };
+
+      const jsonFile = new File(entryDir, "data.json");
+      await jsonFile.write(JSON.stringify(jsonData, null, 2));
+
+      router.push("/");
+    } catch (error) {
+      console.error("Failed to save entry:", error);
+    }
+  };
+
+  const formatDateLabel = (d: Date) => {
+    return d.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+  };
+
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAwareScrollView contentContainerStyle={{ flexGrow: 1 }}enableOnAndroid={true} extraScrollHeight={80}>  
-      <ScrollView style={styles.scroll}>
-      <View style={styles.titleRow}>
-      <Pressable onPress={()=>router.push('/')}><Ionicons name='chevron-back' size={25}/></Pressable>
-      <Text style={styles.titleText}>New Entry</Text>
-      <Pressable style={styles.submit} onPress={()=>submit()}><FontAwesome5 name="check" size={20} color='white'/></Pressable>
+    <SafeAreaView style={[styles.container, { backgroundColor: themeColors.bg }]}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()}>
+          <Ionicons name="chevron-back" size={24} color={themeColors.text} />
+        </TouchableOpacity>
+
+        <TouchableOpacity onPress={() => setShowDatePicker(true)}>
+          <Text style={[styles.headerDate, { color: themeColors.text }]}>
+            {formatDateLabel(date)}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity onPress={submit}>
+          <Text style={[styles.doneButtonText, { color: themeColors.accent }]}>Done</Text>
+        </TouchableOpacity>
       </View>
-      <Text style={styles.text}>IMAGE</Text>
-      <View style={image === '' ? styles.dashedOutline  : styles.imageOutline}>
-      <Pressable onPress={()=>insertImage()} style={{flex:1,justifyContent:'center'}}>
-        {image === '' ? (
-          <View style={styles.imgIcon}>
-            <Ionicons name="image-outline" size={30}/>
-            <Text style={styles.text}>Add Image</Text>
-          </View>
-          ):(
-          <View style={styles.imageWrapper}>
-            <Pressable style={styles.removeBtn} onPress={() => setImage('')}>
-              <Ionicons name="close" size={18} color="white" />
-            </Pressable>
-            <Image
-              source={{ uri: image }}
-              style={styles.image}
-              resizeMode="cover"
-            />
-          </View>
-          )}
-      </Pressable>
-    </View>
-    <Text style={styles.text}>DATE</Text>
-    <Pressable style={styles.dateSelector} onPress={() => setShowPicker(true)}>
-      <Ionicons name="calendar-outline" size={20} color="#007AFF" />
-      <Text style={styles.dateValueText}>
-        {date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
-      </Text>
-    </Pressable>
-    {showPicker && (
-      <DateTimePicker
-        value={date}
-        mode="date"
-        display="default"
-        onChange={onDateChange}
-        maximumDate={new Date()} // Prevent picking future dates
-      />
-    )}
-    <Text style={styles.text}>NOTE</Text>
-        <View style={styles.textCard}>
-          <TextInput
-            multiline = {true}
-            placeholder="Describe Your Day...."
-            value={text}
-            onChangeText={setText} 
+
+      <KeyboardAwareScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Photo Gallery Grid */}
+        <View style={styles.galleryContainer}>
+          {imageUris.map((uri, index) => (
+            <View
+              key={index}
+              style={[
+                styles.imageWrapper,
+                imageUris.length === 1 ? styles.fullWidthImage : styles.gridImage,
+              ]}
+            >
+              <Image source={{ uri }} style={styles.image} resizeMode="cover" />
+              <TouchableOpacity style={styles.removeBtn} onPress={() => removeImage(index)}>
+                <Ionicons name="close" size={14} color="#555" />
+              </TouchableOpacity>
+            </View>
+          ))}
+
+          <TouchableOpacity
+            style={[
+              styles.addImageTile,
+              imageUris.length === 0 ? styles.fullWidthImage : styles.gridImage,
+              { backgroundColor: themeColors.cardBg },
+            ]}
+            onPress={pickImages}
+          >
+            <Ionicons name="camera-outline" size={28} color={themeColors.secondaryText} />
+            <Text style={{ color: themeColors.secondaryText, marginTop: 4, fontSize: 12 }}>
+              Add Photos
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Inputs */}
+        <TextInput
+          placeholder="Title (Optional)"
+          placeholderTextColor={themeColors.placeholder}
+          value={title}
+          onChangeText={setTitle}
+          style={[styles.titleInput, { color: themeColors.text }]}
         />
-    </View>
-    </ScrollView>
-    </KeyboardAwareScrollView> 
+
+        <TextInput
+          multiline
+          placeholder="Write about your day..."
+          placeholderTextColor={themeColors.placeholder}
+          value={text}
+          onChangeText={setText}
+          style={[styles.noteInput, { color: themeColors.text }]}
+        />
+      </KeyboardAwareScrollView>
+
+      {/* Date Picker Modal */}
+      {showDatePicker && (
+        <Modal transparent animationType="fade" visible={showDatePicker}>
+          <TouchableOpacity
+            style={styles.modalOverlay}
+            activeOpacity={1}
+            onPress={() => setShowDatePicker(false)}
+          >
+            <View style={[styles.modalContent, { backgroundColor: themeColors.cardBg }]}>
+              <DateTimePicker
+                value={date}
+                mode="date"
+                display="inline"
+                onChange={(event, selectedDate) => {
+                  if (selectedDate) setDate(selectedDate);
+                  setShowDatePicker(false);
+                }}
+              />
+            </View>
+          </TouchableOpacity>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    backgroundColor: "#FAFAFA",
-  },
-  scroll: {
-    flex: 1,
-    width: "100%",
-  },
-  titleRow: {
+  container: { flex: 1 },
+  header: {
     flexDirection: "row",
-    padding: 10,
-    paddingHorizontal:20,
-    width: "100%",
-    justifyContent: "space-between",
     alignItems: "center",
-  },
-  titleText: {
-    fontSize: 20,
-    fontWeight: "bold",
-  },
-  submit: {
-    padding: 10,
-    borderRadius: 90,
-    elevation: 8,
-    shadowColor: "#000",
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    backgroundColor:'#007AFF'
-  },
-  delete: {
-    paddingVertical: 8,
+    justifyContent: "space-between",
     paddingHorizontal: 16,
-    backgroundColor: "#FF3B30",
-    borderRadius: 10,
+    paddingVertical: 12,
   },
-  text: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#444",
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-  },
-  imageOutline: {
-    width: "85%",
-    height: 260,
-    alignSelf: "center",
-    marginTop: 10,
-    marginBottom: 20,
-    overflow: "hidden",
-    backgroundColor: "#F0F0F0",
-  },
-  dashedOutline:{
-    width: "85%",
-    height: 260,
-    borderWidth: 1.5,
-    borderRadius: 18,
-    borderColor: "#999",
-    alignSelf: "center",
-    marginTop: 10,
-    marginBottom: 20,
-    overflow: "hidden",
-    backgroundColor: "#F0F0F0",
-    borderStyle: "dashed",
-  },
-  imgIcon:{
-    alignItems:'center',
-    alignSelf:'center'
-  },
-  textCard: {
-    width: "85%",
-    minHeight: 300,
-    borderWidth: 1,
-    borderColor: "#CCC",
-    borderRadius: 12,
-    alignSelf: "center",
-    padding: 12,
-    backgroundColor: "white",
-    marginBottom: 40,
-  },
-  imageWrapper: {
-  width: "100%",
-  height: "100%",
-  },
-  image: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 20,
-  },
+  headerDate: { fontSize: 17, fontWeight: "700" },
+  doneButtonText: { fontSize: 17, fontWeight: "600" },
+  scrollContent: { padding: 16 },
+  galleryContainer: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 20 },
+  imageWrapper: { borderRadius: 16, overflow: "hidden", position: "relative", height: 160 },
+  fullWidthImage: { width: "100%", height: 220 },
+  gridImage: { width: "48.5%" },
+  image: { width: "100%", height: "100%" },
   removeBtn: {
     position: "absolute",
-    top: 10,
-    right: 10,
-    zIndex: 10,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    borderRadius: 20,
-    padding: 6,
-  },
-  dateSelector: {
-    width: "85%",
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'white',
-    borderWidth: 1,
-    borderColor: '#CCC',
+    top: 8,
+    right: 8,
+    backgroundColor: "rgba(255, 255, 255, 0.8)",
     borderRadius: 12,
-    padding: 15,
-    alignSelf: 'center',
-    marginBottom: 10,
+    padding: 4,
   },
-  dateValueText: {
-    fontSize: 16,
-    color: '#333',
-    marginLeft: 10,
-    fontWeight: '500'
-  },
+  addImageTile: { borderRadius: 16, height: 160, justifyContent: "center", alignItems: "center" },
+  titleInput: { fontSize: 22, fontWeight: "700", marginBottom: 12 },
+  noteInput: { fontSize: 16, lineHeight: 24, minHeight: 180, textAlignVertical: "top" },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "center", alignItems: "center" },
+  modalContent: { borderRadius: 16, padding: 16, width: "85%" },
 });
